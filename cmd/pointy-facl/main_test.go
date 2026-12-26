@@ -68,9 +68,11 @@ func TestHelpAndFailures(t *testing.T) {
 		want int
 		text string
 	}{
-		{"no path", nil, 0, "Usage: pointy-facl"},
-		{"help", []string{"--help"}, 0, "Usage: pointy-facl"},
+		{"no path", nil, 0, "Usage:\n  pointy-facl [--] PATH"},
+		{"help", []string{"--help"}, 0, "Usage:\n  pointy-facl [--] PATH"},
+		{"unknown flag", []string{"--unknown"}, 2, "unknown flag: --unknown"},
 		{"too many paths", []string{"one", "two"}, 2, "expected one path"},
+		{"flag after path", []string{"one", "--help"}, 2, "expected one path"},
 		{"inspection failed", []string{"missing"}, 1, "\"missing\": read NFSv4 ACL failed"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
