@@ -1,6 +1,6 @@
 # Pointy FACL
 
-Pointy FACL is a planned terminal editor for NFSv4 access control lists. The first target is a FreeBSD file server, with the same editor accessible from a remote terminal over SSH. The current scaffold builds and displays command help. The browser and ACL operations are planned.
+Pointy FACL is a terminal tool for inspecting NFSv4 access control lists on FreeBSD file servers, including over SSH. Directory browsing and ACL editing are planned.
 
 ## Development
 
@@ -12,9 +12,18 @@ task build
 ./bin/pointy-facl --help
 ```
 
-`task check` checks Go formatting, runs `go vet` and `go test`, builds for the host, and cross-compiles for FreeBSD amd64. GitHub Actions runs the same checks on pushes and pull requests. The FreeBSD cross-build currently checks the Go scaffold with cgo disabled. The native ACL backend will need a cgo-enabled build and integration tests on FreeBSD.
+`task check` checks Go formatting, runs `go vet` and `go test`, builds for the host, and cross-compiles for FreeBSD amd64 with cgo disabled. GitHub Actions also builds with cgo enabled in a FreeBSD amd64 guest and checks inspection on an isolated filesystem with NFSv4 ACLs enabled.
 
-Download `pointy-facl-freebsd-amd64` from **Artifacts** on a successful CI run. Extract the ZIP and run `chmod +x pointy-facl` before running the binary on FreeBSD.
+## Inspect an ACL
+
+Download `pointy-facl-freebsd-amd64-cgo` from **Artifacts** on a successful CI run. Extract the ZIP, then run these commands on FreeBSD:
+
+```sh
+chmod +x pointy-facl
+./pointy-facl /path/to/file-or-directory
+```
+
+The target must be readable and on a filesystem with NFSv4 ACLs enabled. The report shows numeric IDs alongside any names resolved by the FreeBSD host. To build locally on FreeBSD, run `CGO_ENABLED=1 task build`. The cgo-disabled `pointy-facl-freebsd-amd64` artifact supports the help command.
 
 ## Editor goals
 
@@ -26,5 +35,5 @@ Download `pointy-facl-freebsd-amd64` from **Artifacts** on a successful CI run. 
 
 - Use Go and plan the terminal UI around `tview` and `tcell`. Keep filesystem operations and ACL translation outside the UI so recursive scans and comparisons can be tested independently.
 - Give the editor an ACL backend that reads and replaces an ordered set of access control entries. Keep principals typed so numeric UIDs and GIDs, NFS names, and special principals retain their meaning. Store resolved display names and file ownership alongside the ACL. The same `OWNER@` entry can apply to different people on two files, which the ownership comparison should show.
-- On FreeBSD, use cgo to call the native `libc` ACL APIs with `ACL_TYPE_NFS4`. Prefer descriptor-based `acl_get_fd_np` and `acl_set_fd_np` so the read and write target the same filesystem object. Verify that the descriptor can be opened by users with ACL permissions on the target who lack permission to read file data. Verify round trips on an ACL-enabled filesystem, especially entry ordering and inheritance flags. [FreeBSD ACL API](https://man.freebsd.org/cgi/man.cgi?query=acl&sektion=3)
+- On FreeBSD, use cgo to call `acl_get_fd_np` with `ACL_TYPE_NFS4`. Inspection reads ownership and the ACL through one descriptor. Future editing can use `acl_set_fd_np` on the same descriptor and verify round trips on an ACL-enabled filesystem, especially entry ordering and inheritance flags. Support for operators with ACL access only is deferred. [FreeBSD ACL API](https://man.freebsd.org/cgi/man.cgi?query=acl&sektion=3)
 - A later Linux backend can use `nfs4_getfacl` and `nfs4_setfacl` on a supported NFSv4 mount. SMB support for Linux or Windows is a future option pending validation of how the server maps Windows security descriptors to native ACLs. [Linux NFSv4 ACL tools](https://man7.org/linux/man-pages/man1/nfs4_setfacl.1.html) · [Samba ZFS ACL mapping](https://man.freebsd.org/cgi/man.cgi?query=vfs_zfsacl&sektion=8)

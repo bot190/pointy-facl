@@ -1,0 +1,83 @@
+package main
+
+import (
+	"fmt"
+	"os/user"
+	"strconv"
+	"strings"
+
+	"github.com/bot190/pointy-facl/internal/acl"
+)
+
+func formatInspection(result acl.Inspection, lookupUser func(string) (*user.User, error), lookupGroup func(string) (*user.Group, error)) string {
+	users := make(map[uint32]string)
+	groups := make(map[uint32]string)
+	userName := func(id uint32) string {
+		if name, ok := users[id]; ok {
+			return name
+		}
+		if account, err := lookupUser(strconv.FormatUint(uint64(id), 10)); err == nil {
+			users[id] = account.Username
+		} else {
+			users[id] = ""
+		}
+		return users[id]
+	}
+	groupName := func(id uint32) string {
+		if name, ok := groups[id]; ok {
+			return name
+		}
+		if group, err := lookupGroup(strconv.FormatUint(uint64(id), 10)); err == nil {
+			groups[id] = group.Name
+		} else {
+			groups[id] = ""
+		}
+		return groups[id]
+	}
+
+	var report strings.Builder
+	owner, group := userName(result.UID), groupName(result.GID)
+	fmt.Fprintf(&report, "Owner: %s\nGroup: %s\nACL:\n", identity("UID", result.UID, owner), identity("GID", result.GID, group))
+	for _, entry := range result.Entries {
+		var principal, annotation string
+		switch who := entry.Principal; who.Kind {
+		case acl.UID:
+			principal = fmt.Sprintf("user:%d", who.ID)
+			annotation = userName(who.ID)
+		case acl.GID:
+			principal = fmt.Sprintf("group:%d", who.ID)
+			annotation = groupName(who.ID)
+		case acl.Owner:
+			principal, annotation = string(who.Kind), identity("UID", result.UID, owner)
+		case acl.Group:
+			principal, annotation = string(who.Kind), identity("GID", result.GID, group)
+		case acl.NFSUser, acl.NFSGroup:
+			principal = fmt.Sprintf("%s:%q", who.Kind, who.Name)
+		default:
+			principal = string(who.Kind)
+		}
+		fmt.Fprintf(&report, "%s:%s:%s:%s", principal, compactMask(uint16(entry.Permissions), "rwxpDdaARWcCos"), compactMask(uint16(entry.Flags), "fdinSFI"), entry.Type)
+		if annotation != "" {
+			fmt.Fprintf(&report, "\t%s", annotation)
+		}
+		report.WriteByte('\n')
+	}
+	return report.String()
+}
+
+func identity(kind string, id uint32, name string) string {
+	if name == "" {
+		return fmt.Sprintf("%s %d", kind, id)
+	}
+	return fmt.Sprintf("%s (%s %d)", name, kind, id)
+}
+
+func compactMask(mask uint16, letters string) string {
+	result := []byte(letters)
+	for i := range result {
+		if mask&(1<<i) == 0 {
+			result[i] = '-'
+		}
+	}
+	return string(result)
+}
