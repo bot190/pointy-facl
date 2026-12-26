@@ -65,12 +65,9 @@ jobs:
           sudo env ASSUME_ALWAYS_YES=yes pkg install -y go
           export PATH="/usr/local/bin:$PATH"
           export CGO_ENABLED=1
-          go test ./...
+          POINTY_FACL_FREEBSD_INTEGRATION=1 go test -count=1 ./...
           go build -o bin/freebsd-amd64-cgo/pointy-facl ./cmd/pointy-facl
           bin/freebsd-amd64-cgo/pointy-facl --help
-      - name: Test native NFSv4 ACL inspection
-        shell: cpa.sh {0}
-        run: sh .github/scripts/check-freebsd-acl.sh bin/freebsd-amd64-cgo/pointy-facl
       - name: Upload native FreeBSD amd64 binary
         uses: actions/upload-artifact@v7
         with:
