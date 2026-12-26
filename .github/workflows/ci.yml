@@ -44,3 +44,36 @@ jobs:
           name: pointy-facl-freebsd-amd64
           path: bin/freebsd-amd64/pointy-facl
           if-no-files-found: error
+
+  freebsd-cgo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Start FreeBSD amd64 guest
+        uses: cross-platform-actions/action@v1.4.0
+        with:
+          operating_system: freebsd
+          architecture: x86-64
+          version: '15.1'
+      - name: Test and build with cgo
+        shell: cpa.sh {0}
+        run: |
+          set -eu
+          sudo env ASSUME_ALWAYS_YES=yes pkg install -y go
+          export PATH="/usr/local/bin:$PATH"
+          export CGO_ENABLED=1
+          go test ./...
+          go build -o bin/freebsd-amd64-cgo/pointy-facl ./cmd/pointy-facl
+          bin/freebsd-amd64-cgo/pointy-facl --help
+      - name: Test native NFSv4 ACL inspection
+        shell: cpa.sh {0}
+        run: sh .github/scripts/check-freebsd-acl.sh bin/freebsd-amd64-cgo/pointy-facl
+      - name: Upload native FreeBSD amd64 binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: pointy-facl-freebsd-amd64-cgo
+          path: bin/freebsd-amd64-cgo/pointy-facl
+          if-no-files-found: error
