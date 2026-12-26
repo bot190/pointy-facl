@@ -20,7 +20,7 @@ import (
 func TestFreeBSDACLInspection(t *testing.T) {
 	inspect := func(path string) (int, string, string) {
 		var stdout, stderr bytes.Buffer
-		status := run([]string{path}, &stdout, &stderr, acl.NewInspector(), user.LookupId, user.LookupGroupId)
+		status := run([]string{path}, nil, &stdout, &stderr, acl.NewBackend(), user.LookupId, user.LookupGroupId)
 		return status, stdout.String(), stderr.String()
 	}
 	expectFailure := func(t *testing.T, path, reason string) {

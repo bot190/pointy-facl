@@ -10,15 +10,22 @@ import (
 	"github.com/bot190/pointy-facl/internal/acl"
 )
 
-type fakeInspector func(context.Context, string) (acl.Inspection, error)
+type fakeBackend struct {
+	inspect func(context.Context, string) (acl.Inspection, error)
+	replace func(context.Context, string, []acl.Entry) error
+}
 
-func (inspect fakeInspector) Inspect(ctx context.Context, path string) (acl.Inspection, error) {
-	return inspect(ctx, path)
+func (backend fakeBackend) Inspect(ctx context.Context, path string) (acl.Inspection, error) {
+	return backend.inspect(ctx, path)
+}
+
+func (backend fakeBackend) Replace(ctx context.Context, path string, entries []acl.Entry) error {
+	return backend.replace(ctx, path, entries)
 }
 
 func TestInspect(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	backend := fakeInspector(func(_ context.Context, path string) (acl.Inspection, error) {
+	backend := fakeBackend{inspect: func(_ context.Context, path string) (acl.Inspection, error) {
 		if path != "-target" {
 			t.Fatalf("inspect path = %q", path)
 		}
@@ -30,7 +37,7 @@ func TestInspect(t *testing.T) {
 			{Principal: acl.Principal{Kind: acl.NFSUser, Name: "alice@example.org"}, Type: acl.Alarm},
 			{Principal: acl.Principal{Kind: acl.Everyone}, Type: acl.Allow, Permissions: acl.Execute},
 		}}, nil
-	})
+	}}
 	userLookups := 0
 	users := func(id string) (*user.User, error) {
 		userLookups++
@@ -45,7 +52,7 @@ func TestInspect(t *testing.T) {
 		}
 		return nil, errors.New("lookup failed")
 	}
-	status := run([]string{"--", "-target"}, &stdout, &stderr, backend, users, groups)
+	status := run([]string{"--", "-target"}, nil, &stdout, &stderr, backend, users, groups)
 	want := "Owner: alice (UID 1001)\n" +
 		"Group: engineering (GID 1001)\n" +
 		"ACL:\n" +
@@ -71,22 +78,41 @@ func TestHelpAndFailures(t *testing.T) {
 		{"no path", nil, 0, "Usage:\n  pointy-facl [--] PATH"},
 		{"help", []string{"--help"}, 0, "Usage:\n  pointy-facl [--] PATH"},
 		{"unknown flag", []string{"--unknown"}, 2, "unknown flag: --unknown"},
+		{"unknown format", []string{"--format=yaml", "target"}, 2, "unsupported output format"},
 		{"too many paths", []string{"one", "two"}, 2, "expected one path"},
 		{"flag after path", []string{"one", "--help"}, 2, "expected one path"},
 		{"inspection failed", []string{"missing"}, 1, "\"missing\": read NFSv4 ACL failed"},
+		{"JSON inspection failed", []string{"--format=json", "missing"}, 1, "\"missing\": read NFSv4 ACL failed"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			backend := fakeInspector(func(context.Context, string) (acl.Inspection, error) {
+			backend := fakeBackend{inspect: func(context.Context, string) (acl.Inspection, error) {
 				if test.want != 1 {
 					t.Fatal("help or invalid usage reached the backend")
 				}
 				return acl.Inspection{}, errors.New("read NFSv4 ACL failed")
-			})
-			if status := run(test.args, &stdout, &stderr, backend, nil, nil); status != test.want ||
+			}}
+			if status := run(test.args, nil, &stdout, &stderr, backend, nil, nil); status != test.want ||
 				stdout.Len() != 0 || !bytes.Contains(stderr.Bytes(), []byte(test.text)) {
 				t.Fatalf("exit = %d, stdout = %q, stderr = %q", status, stdout.String(), stderr.String())
 			}
 		})
+	}
+}
+
+func TestInspectJSON(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	backend := fakeBackend{inspect: func(_ context.Context, path string) (acl.Inspection, error) {
+		if path != "source" {
+			t.Fatalf("inspect path = %q", path)
+		}
+		return acl.Inspection{UID: 1001, GID: 1002, Entries: []acl.Entry{
+			{Principal: acl.Principal{Kind: acl.Owner}, Type: acl.Allow, Permissions: acl.ReadData},
+		}}, nil
+	}}
+	status := run([]string{"--format=json", "source"}, nil, &stdout, &stderr, backend, nil, nil)
+	want := `{"version":1,"acl_type":"nfsv4","ownership":{"uid":1001,"gid":1002},"entries":[{"principal":{"kind":"OWNER@"},"type":"allow","permissions":["read_data"],"flags":[]}]}` + "\n"
+	if status != 0 || stderr.Len() != 0 || stdout.String() != want {
+		t.Fatalf("exit = %d, stdout = %q, stderr = %q", status, stdout.String(), stderr.String())
 	}
 }

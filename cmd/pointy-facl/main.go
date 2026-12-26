@@ -12,11 +12,13 @@ import (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, acl.NewInspector(), user.LookupId, user.LookupGroupId))
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, acl.NewBackend(), user.LookupId, user.LookupGroupId))
 }
 
-func run(args []string, stdout, stderr io.Writer, backend acl.Inspector, lookupUser func(string) (*user.User, error), lookupGroup func(string) (*user.Group, error)) int {
-	status := 2
+type operationError struct{ error }
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer, backend acl.Backend, lookupUser func(string) (*user.User, error), lookupGroup func(string) (*user.Group, error)) int {
+	var format string
 	command := &cobra.Command{
 		Use:           "pointy-facl [--] PATH",
 		Short:         "Inspect the ownership and NFSv4 ACL of one FreeBSD file or directory.",
@@ -26,36 +28,50 @@ func run(args []string, stdout, stderr io.Writer, backend acl.Inspector, lookupU
 			if len(paths) > 1 {
 				return errors.New("expected one path")
 			}
+			if format != "text" && format != "json" {
+				return fmt.Errorf("unsupported output format %q", format)
+			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, paths []string) error {
 			if len(paths) == 0 {
 				return cmd.Help()
 			}
-			status = 1
 			path := paths[0]
 			result, err := backend.Inspect(cmd.Context(), path)
 			if err != nil {
-				return fmt.Errorf("%q: %w", path, err)
+				return operationError{fmt.Errorf("%q: %w", path, err)}
+			}
+			if format == "json" {
+				if err := encodeACL(stdout, result); err != nil {
+					return operationError{fmt.Errorf("write JSON report: %w", err)}
+				}
+				return nil
 			}
 			if _, err := io.WriteString(stdout, formatInspection(result, lookupUser, lookupGroup)); err != nil {
-				return fmt.Errorf("write report: %w", err)
+				return operationError{fmt.Errorf("write report: %w", err)}
 			}
 			return nil
 		},
 	}
+	command.SetIn(stdin)
+	command.Flags().StringVar(&format, "format", "text", "output format (text or json)")
 	command.Flags().SetInterspersed(false)
+	command.CompletionOptions.DisableDefaultCmd = true
+	command.AddCommand(newApplyCommand(backend))
 	command.SetOut(stderr)
 	command.SetErr(stderr)
 	// A nil argument slice tells Cobra to use the current process arguments.
 	command.SetArgs(append([]string{}, args...))
 
-	if err := command.Execute(); err != nil {
+	if executed, err := command.ExecuteC(); err != nil {
 		fmt.Fprintf(stderr, "pointy-facl: %v\n", err)
-		if status == 2 {
-			_ = command.Usage()
+		var failure operationError
+		if errors.As(err, &failure) {
+			return 1
 		}
-		return status
+		_ = executed.Usage()
+		return 2
 	}
 	return 0
 }

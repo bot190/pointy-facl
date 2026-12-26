@@ -65,7 +65,7 @@ jobs:
           sudo env ASSUME_ALWAYS_YES=yes pkg install -y go
           export PATH="/usr/local/bin:$PATH"
           export CGO_ENABLED=1
-          POINTY_FACL_FREEBSD_INTEGRATION=1 go test -count=1 ./...
+          POINTY_FACL_FREEBSD_INTEGRATION=1 go test -v -count=1 ./...
           go build -o bin/freebsd-amd64-cgo/pointy-facl ./cmd/pointy-facl
           bin/freebsd-amd64-cgo/pointy-facl --help
       - name: Upload native FreeBSD amd64 binary

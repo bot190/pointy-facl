@@ -1,4 +1,4 @@
-// Package acl defines the read-only NFSv4 ACL inspection interface.
+// Package acl defines the backend for reading and replacing NFSv4 ACLs.
 package acl
 
 import (
@@ -6,10 +6,14 @@ import (
 	"errors"
 )
 
-// Inspector returns ownership and ACL entries in the order reported by the
-// filesystem. User and group display names are the caller's responsibility.
-type Inspector interface {
+// Backend reads ownership and manages ordered NFSv4 ACLs.
+type Backend interface {
+	// Inspect returns ownership and ACL entries in filesystem order. The
+	// caller resolves user and group display names.
 	Inspect(ctx context.Context, path string) (Inspection, error)
+
+	// Replace replaces one object's ordered ACL while preserving its ownership.
+	Replace(ctx context.Context, path string, entries []Entry) error
 }
 
 type Inspection struct {
@@ -84,3 +88,5 @@ const (
 )
 
 var ErrUnavailable = errors.New("NFSv4 ACL inspection backend unavailable in this build")
+
+var ErrReplacementUnavailable = errors.New("NFSv4 ACL replacement backend unavailable in this build")
