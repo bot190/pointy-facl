@@ -90,7 +90,7 @@ func TestFreeBSDACLInspection(t *testing.T) {
 	})
 }
 
-func mountFreeBSDTestFilesystem(t *testing.T, nfsv4 bool) string {
+func mountFreeBSDTestFilesystem(t testing.TB, nfsv4 bool) string {
 	t.Helper()
 	if os.Getenv("POINTY_FACL_FREEBSD_INTEGRATION") != "1" {
 		t.Skip("set POINTY_FACL_FREEBSD_INTEGRATION=1 to create a temporary UFS filesystem")
@@ -117,7 +117,7 @@ func mountFreeBSDTestFilesystem(t *testing.T, nfsv4 bool) string {
 	return mountpoint
 }
 
-func freeBSDCommand(t *testing.T, name string, args ...string) string {
+func freeBSDCommand(t testing.TB, name string, args ...string) string {
 	t.Helper()
 	output, err := exec.Command(name, args...).CombinedOutput()
 	if err != nil {
@@ -126,7 +126,7 @@ func freeBSDCommand(t *testing.T, name string, args ...string) string {
 	return string(output)
 }
 
-func cleanupFreeBSDCommand(t *testing.T, name string, args ...string) {
+func cleanupFreeBSDCommand(t testing.TB, name string, args ...string) {
 	t.Helper()
 	if output, err := exec.Command(name, args...).CombinedOutput(); err != nil {
 		t.Errorf("cleanup %s %q: %v\n%s", name, args, err, output)

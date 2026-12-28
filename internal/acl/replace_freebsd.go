@@ -11,6 +11,7 @@ import "C"
 import (
 	"context"
 	"fmt"
+	"os"
 	"unsafe"
 )
 
@@ -21,24 +22,58 @@ func (freeBSDBackend) Replace(ctx context.Context, path string, entries []Entry)
 	}
 	defer file.Close()
 
+	native, err := buildFreeBSDACL(entries)
+	if err != nil {
+		return err
+	}
+	defer freeFreeBSDACL(native)
+	return writeFreeBSDACL(ctx, file, native)
+}
+
+func prepareFreeBSDTreeACLs(entries []Entry) (directory, regular C.acl_t, err error) {
+	directory, err = buildFreeBSDACL(entries)
+	if err != nil {
+		return nil, nil, fmt.Errorf("prepare directory ACL: %w", err)
+	}
+	regular, err = buildFreeBSDACL(fileEntries(entries))
+	if err != nil {
+		freeFreeBSDACL(directory)
+		return nil, nil, fmt.Errorf("prepare file ACL: %w", err)
+	}
+	return directory, regular, nil
+}
+
+func buildFreeBSDACL(entries []Entry) (_ C.acl_t, err error) {
 	if len(entries) > C.ACL_MAX_ENTRIES {
-		return fmt.Errorf("too many NFSv4 ACL entries: %d", len(entries))
+		return nil, fmt.Errorf("too many NFSv4 ACL entries: %d", len(entries))
 	}
 	native, err := C.acl_init(C.int(len(entries)))
 	if native == nil {
-		return fmt.Errorf("allocate NFSv4 ACL: %w", err)
+		return nil, fmt.Errorf("allocate NFSv4 ACL: %w", err)
 	}
-	defer func() { C.acl_free(unsafe.Pointer(native)) }()
+	defer func() {
+		if err != nil {
+			freeFreeBSDACL(native)
+		}
+	}()
 
 	for i, entry := range entries {
 		var handle C.acl_entry_t
 		if status, err := C.acl_create_entry(&native, &handle); status != 0 {
-			return fmt.Errorf("create ACL entry %d: %w", i+1, err)
+			return nil, fmt.Errorf("create ACL entry %d: %w", i+1, err)
 		}
 		if err := setFreeBSDEntry(handle, entry); err != nil {
-			return fmt.Errorf("write ACL entry %d: %w", i+1, err)
+			return nil, fmt.Errorf("write ACL entry %d: %w", i+1, err)
 		}
 	}
+	return native, nil
+}
+
+func freeFreeBSDACL(native C.acl_t) {
+	C.acl_free(unsafe.Pointer(native))
+}
+
+func writeFreeBSDACL(ctx context.Context, file *os.File, native C.acl_t) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

@@ -11,8 +11,9 @@ import (
 )
 
 type fakeBackend struct {
-	inspect func(context.Context, string) (acl.Inspection, error)
-	replace func(context.Context, string, []acl.Entry) error
+	inspect     func(context.Context, string) (acl.Inspection, error)
+	replace     func(context.Context, string, []acl.Entry) error
+	replaceTree func(context.Context, string, []acl.Entry) acl.TreeResult
 }
 
 func (backend fakeBackend) Inspect(ctx context.Context, path string) (acl.Inspection, error) {
@@ -21,6 +22,10 @@ func (backend fakeBackend) Inspect(ctx context.Context, path string) (acl.Inspec
 
 func (backend fakeBackend) Replace(ctx context.Context, path string, entries []acl.Entry) error {
 	return backend.replace(ctx, path, entries)
+}
+
+func (backend fakeBackend) ReplaceTree(ctx context.Context, path string, entries []acl.Entry) acl.TreeResult {
+	return backend.replaceTree(ctx, path, entries)
 }
 
 func TestInspect(t *testing.T) {

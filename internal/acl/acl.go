@@ -14,6 +14,15 @@ type Backend interface {
 
 	// Replace replaces one object's ordered ACL while preserving its ownership.
 	Replace(ctx context.Context, path string, entries []Entry) error
+
+	// ReplaceTree replaces ordered ACLs on a directory and its eligible descendants.
+	ReplaceTree(ctx context.Context, path string, entries []Entry) TreeResult
+}
+
+// TreeResult reports successful writes and path-specific errors from recursive replacement.
+type TreeResult struct {
+	Written  int
+	Failures []error
 }
 
 type Inspection struct {
