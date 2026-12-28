@@ -57,7 +57,7 @@ func TestInspect(t *testing.T) {
 		}
 		return nil, errors.New("lookup failed")
 	}
-	status := run([]string{"--", "-target"}, nil, &stdout, &stderr, backend, users, groups)
+	status := run([]string{"--", "-target"}, nil, &stdout, &stderr, backend, users, groups, nil)
 	want := "Owner: alice (UID 1001)\n" +
 		"Group: engineering (GID 1001)\n" +
 		"ACL:\n" +
@@ -97,7 +97,7 @@ func TestHelpAndFailures(t *testing.T) {
 				}
 				return acl.Inspection{}, errors.New("read NFSv4 ACL failed")
 			}}
-			if status := run(test.args, nil, &stdout, &stderr, backend, nil, nil); status != test.want ||
+			if status := run(test.args, nil, &stdout, &stderr, backend, nil, nil, nil); status != test.want ||
 				stdout.Len() != 0 || !bytes.Contains(stderr.Bytes(), []byte(test.text)) {
 				t.Fatalf("exit = %d, stdout = %q, stderr = %q", status, stdout.String(), stderr.String())
 			}
@@ -115,7 +115,7 @@ func TestInspectJSON(t *testing.T) {
 			{Principal: acl.Principal{Kind: acl.Owner}, Type: acl.Allow, Permissions: acl.ReadData},
 		}}, nil
 	}}
-	status := run([]string{"--format=json", "source"}, nil, &stdout, &stderr, backend, nil, nil)
+	status := run([]string{"--format=json", "source"}, nil, &stdout, &stderr, backend, nil, nil, nil)
 	want := `{"version":1,"acl_type":"nfsv4","ownership":{"uid":1001,"gid":1002},"entries":[{"principal":{"kind":"OWNER@"},"type":"allow","permissions":["read_data"],"flags":[]}]}` + "\n"
 	if status != 0 || stderr.Len() != 0 || stdout.String() != want {
 		t.Fatalf("exit = %d, stdout = %q, stderr = %q", status, stdout.String(), stderr.String())

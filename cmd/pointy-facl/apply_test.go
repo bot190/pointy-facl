@@ -38,7 +38,7 @@ func TestApply(t *testing.T) {
 				}
 				return nil
 			}}
-			status := run([]string{"apply", "--from", tc.from, "destination"}, strings.NewReader(tc.input), &stdout, &stderr, backend, nil, nil)
+			status := run([]string{"apply", "--from", tc.from, "destination"}, strings.NewReader(tc.input), &stdout, &stderr, backend, nil, nil, nil)
 			if status != 0 || stdout.Len() != 0 || stderr.Len() != 0 || calls != 1 {
 				t.Fatalf("exit %d, stdout %q, stderr %q, calls %d", status, stdout.String(), stderr.String(), calls)
 			}
@@ -69,7 +69,7 @@ func TestApplyFailures(t *testing.T) {
 				called = true
 				return errors.New("replacement denied")
 			}}
-			status := run(tc.args, strings.NewReader(tc.input), &stdout, &stderr, backend, nil, nil)
+			status := run(tc.args, strings.NewReader(tc.input), &stdout, &stderr, backend, nil, nil, nil)
 			if status != tc.status || stdout.Len() != 0 || !strings.Contains(stderr.String(), tc.diagnostic) || called != tc.replace {
 				t.Fatalf("exit %d, stdout %q, stderr %q, replace called %t", status, stdout.String(), stderr.String(), called)
 			}
@@ -86,7 +86,7 @@ func TestInspectPathNamedApply(t *testing.T) {
 			}
 			return acl.Inspection{}, errors.New("inspection failed")
 		}}
-		status := run(args, nil, &stdout, &stderr, backend, nil, nil)
+		status := run(args, nil, &stdout, &stderr, backend, nil, nil, nil)
 		if status != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "inspection failed") {
 			t.Fatalf("args %q: exit %d, stdout %q, stderr %q", args, status, stdout.String(), stderr.String())
 		}
@@ -130,7 +130,7 @@ func TestApplyRecursive(t *testing.T) {
 				}
 				return tc.result
 			}}
-			status := run([]string{"apply", "--recursive", "--from", tc.from, "target"}, strings.NewReader(tc.input), &stdout, &stderr, backend, nil, nil)
+			status := run([]string{"apply", "--recursive", "--from", tc.from, "target"}, strings.NewReader(tc.input), &stdout, &stderr, backend, nil, nil, nil)
 			wantCalls := 1
 			if tc.name == "malformed stdin" {
 				wantCalls = 0

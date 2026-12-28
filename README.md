@@ -61,6 +61,21 @@ A successful apply is quiet. If recursive apply encounters an error, it continue
 
 Use `./pointy-facl -- apply` or `./pointy-facl ./apply` to inspect a path named `apply` in the current directory.
 
+## Check a user's ACL access
+
+```sh
+./pointy-facl access --user alice /srv/shared
+./pointy-facl access --user alice --from acl.json /srv/shared
+```
+
+The command reads one file or directory's NFSv4 ACL and resolves the named account's primary and supplementary groups on the FreeBSD host. It reports which entry grants or explicitly denies each permission and shows where there is no grant.
+
+Use `--from FILE` or `--from -` for stdin to preview an ACL export. The report compares current and projected permissions and lists any gains or losses without writing to the destination. Both calculations use the destination's owner and group.
+
+The report covers the target object's ACL. Actual operations can also depend on ancestor directory permissions, session credentials, and other kernel checks.
+
+Use `./pointy-facl -- access` or `./pointy-facl ./access` to inspect a path named `access`.
+
 ## Editor goals
 
 - Browse files and directories and show each selected object's owner, group, and ordered ACL. Edit individual entries and their order, preview the change, and reread the stored ACL after saving.
