@@ -58,16 +58,23 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, backend acl.B
 	command.Flags().StringVar(&format, "format", "text", "output format (text or json)")
 	command.Flags().SetInterspersed(false)
 	command.CompletionOptions.DisableDefaultCmd = true
-	command.AddCommand(newApplyCommand(backend), newAccessCommand(backend.Inspect, resolveAccount, stdout))
+	diffCommand := newDiffCommand(backend.Inspect, lookupUser, lookupGroup, stdout)
+	command.AddCommand(newApplyCommand(backend), newAccessCommand(backend.Inspect, resolveAccount, stdout), diffCommand)
 	command.SetOut(stderr)
 	command.SetErr(stderr)
 	// A nil argument slice tells Cobra to use the current process arguments.
 	command.SetArgs(append([]string{}, args...))
 
 	if executed, err := command.ExecuteC(); err != nil {
+		if err == errDifferent {
+			return 1
+		}
 		fmt.Fprintf(stderr, "pointy-facl: %v\n", err)
 		var failure operationError
 		if errors.As(err, &failure) {
+			if executed == diffCommand {
+				return 2
+			}
 			return 1
 		}
 		_ = executed.Usage()

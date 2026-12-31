@@ -76,6 +76,20 @@ The report covers the target object's ACL. Actual operations can also depend on 
 
 Use `./pointy-facl -- access` or `./pointy-facl ./access` to inspect a path named `access`.
 
+## Compare ownership and ACLs
+
+```sh
+./pointy-facl diff /srv/shared/team-a /srv/shared/team-b
+```
+
+Diff reports the owner, owning group, and ordered NFSv4 ACL independently. ACL
+differences show the affected entries with their original positions. A minus
+sign identifies the left path and a plus sign identifies the right path.
+
+Diff exits with status 0 if the paths compare equal, 1 if they differ, and 2 if
+the comparison fails. Use `./pointy-facl -- diff` or `./pointy-facl ./diff`
+to inspect a path named `diff`.
+
 ## Editor goals
 
 - Browse files and directories and show each selected object's owner, group, and ordered ACL. Edit individual entries and their order, preview the change, and reread the stored ACL after saving.
