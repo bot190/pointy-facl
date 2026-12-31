@@ -147,7 +147,7 @@ func assertFreeBSDApplyFailure(t *testing.T, target, diagnostic string, document
 
 func runFreeBSDCLI(stdin io.Reader, args ...string) (int, []byte, []byte) {
 	var stdout, stderr bytes.Buffer
-	status := run(args, stdin, &stdout, &stderr, acl.NewBackend(), user.LookupId, user.LookupGroupId)
+	status := run(args, stdin, &stdout, &stderr, acl.NewBackend(), user.LookupId, user.LookupGroupId, lookupCredentials)
 	return status, stdout.Bytes(), stderr.Bytes()
 }
 

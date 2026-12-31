@@ -12,12 +12,12 @@ import (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, acl.NewBackend(), user.LookupId, user.LookupGroupId))
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, acl.NewBackend(), user.LookupId, user.LookupGroupId, lookupCredentials))
 }
 
 type operationError struct{ error }
 
-func run(args []string, stdin io.Reader, stdout, stderr io.Writer, backend acl.Backend, lookupUser func(string) (*user.User, error), lookupGroup func(string) (*user.Group, error)) int {
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer, backend acl.Backend, lookupUser func(string) (*user.User, error), lookupGroup func(string) (*user.Group, error), resolveAccount func(string) (accountCredentials, error)) int {
 	var format string
 	command := &cobra.Command{
 		Use:           "pointy-facl [--] PATH",
@@ -58,7 +58,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, backend acl.B
 	command.Flags().StringVar(&format, "format", "text", "output format (text or json)")
 	command.Flags().SetInterspersed(false)
 	command.CompletionOptions.DisableDefaultCmd = true
-	command.AddCommand(newApplyCommand(backend))
+	command.AddCommand(newApplyCommand(backend), newAccessCommand(backend.Inspect, resolveAccount, stdout))
 	command.SetOut(stderr)
 	command.SetErr(stderr)
 	// A nil argument slice tells Cobra to use the current process arguments.
