@@ -12,7 +12,7 @@ task build
 ./bin/pointy-facl --help
 ```
 
-`task check` checks Go formatting, runs `go vet` and `go test`, builds for the host, and cross-compiles for FreeBSD amd64 with cgo disabled. GitHub Actions also runs native Go integration tests in a FreeBSD amd64 guest. To run those tests on FreeBSD as an ordinary user with noninteractive `sudo`, use:
+`task check` checks Go formatting, runs `go vet` and `go test`, builds for the host, and cross-compiles for FreeBSD amd64 with cgo disabled. GitHub Actions also runs native Go integration tests on the latest FreeBSD 14 and 15 releases for amd64. To run those tests on FreeBSD as an ordinary user with noninteractive `sudo`, use:
 
 ```sh
 POINTY_FACL_FREEBSD_INTEGRATION=1 CGO_ENABLED=1 go test -count=1 ./...
@@ -22,7 +22,7 @@ The native tests create and clean up temporary UFS filesystems with and without 
 
 ## Inspect an ACL
 
-Download `pointy-facl-freebsd-amd64-cgo` from **Artifacts** on a successful CI run. Extract the ZIP, then run these commands on FreeBSD:
+Download the `pointy-facl-freebsd-amd64-cgo-<version>` artifact for your FreeBSD release series from a successful CI run. Extract the ZIP, then run these commands on FreeBSD:
 
 ```sh
 chmod +x pointy-facl

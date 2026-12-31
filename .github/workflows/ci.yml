@@ -48,16 +48,20 @@ jobs:
   freebsd-cgo:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        freebsd: ['14.5', '15.2']
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Start FreeBSD amd64 guest
-        uses: cross-platform-actions/action@v1.4.0
+        uses: cross-platform-actions/action@v1.9.0
         with:
           operating_system: freebsd
           architecture: x86-64
-          version: '15.1'
+          version: ${{ matrix.freebsd }}
       - name: Test and build with cgo
         shell: cpa.sh {0}
         run: |
@@ -71,6 +75,6 @@ jobs:
       - name: Upload native FreeBSD amd64 binary
         uses: actions/upload-artifact@v7
         with:
-          name: pointy-facl-freebsd-amd64-cgo
+          name: pointy-facl-freebsd-amd64-cgo-${{ matrix.freebsd }}
           path: bin/freebsd-amd64-cgo/pointy-facl
           if-no-files-found: error
