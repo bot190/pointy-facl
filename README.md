@@ -31,6 +31,25 @@ chmod +x pointy-facl
 
 The target must be readable and on a filesystem with NFSv4 ACLs enabled. The report shows numeric IDs alongside any names resolved by the FreeBSD host. To build locally on FreeBSD, run `CGO_ENABLED=1 task build`. The cgo-disabled `pointy-facl-freebsd-amd64` artifact supports the help command.
 
+Use JSON to save an ACL for reuse:
+
+```sh
+./pointy-facl --format=json /path/to/source > acl.json
+```
+
+Version 1 exports `version`, `acl_type` (`nfsv4`), `ownership` (the source's numeric `uid` and `gid`), and the ordered `entries` array. Each entry contains a typed `principal`, its `type`, and arrays of named `permissions` and `flags`. Numeric principals carry an `id`. `OWNER@`, `GROUP@`, and `EVERYONE@` are symbolic.
+
+## Apply a saved ACL
+
+```sh
+./pointy-facl apply --from acl.json /path/to/destination
+./pointy-facl --format=json /path/to/source | ./pointy-facl apply --from - /path/to/destination
+```
+
+Apply replaces the ACL on one existing, readable file or directory on an NFSv4 ACL-enabled filesystem. The caller needs permission to write that ACL. Applying to a directory updates its ACL, including inheritance flags, and leaves existing children alone. The destination keeps its owner and group. `OWNER@` and `GROUP@` refer to that owner and group, and explicit numeric IDs refer to identities on the destination host.
+
+Use `./pointy-facl -- apply` or `./pointy-facl ./apply` to inspect a path named `apply` in the current directory.
+
 ## Editor goals
 
 - Browse files and directories and show each selected object's owner, group, and ordered ACL. Edit individual entries and their order, preview the change, and reread the stored ACL after saving.

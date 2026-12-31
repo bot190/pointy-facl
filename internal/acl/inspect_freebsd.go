@@ -16,28 +16,17 @@ import (
 	"unsafe"
 )
 
-type freeBSDInspector struct{}
+type freeBSDBackend struct{}
 
-func NewInspector() Inspector { return freeBSDInspector{} }
+// NewBackend selects the ACL backend for this build.
+func NewBackend() Backend { return freeBSDBackend{} }
 
-func (freeBSDInspector) Inspect(ctx context.Context, path string) (Inspection, error) {
-	if err := ctx.Err(); err != nil {
-		return Inspection{}, err
-	}
-	// Nonblocking, read-only open avoids waiting for a writer on a FIFO.
-	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+func (freeBSDBackend) Inspect(ctx context.Context, path string) (Inspection, error) {
+	file, info, err := openACLTarget(ctx, path)
 	if err != nil {
 		return Inspection{}, err
 	}
 	defer file.Close()
-
-	info, err := file.Stat()
-	if err != nil {
-		return Inspection{}, err
-	}
-	if !info.Mode().IsRegular() && !info.IsDir() {
-		return Inspection{}, fmt.Errorf("expected a regular file or directory")
-	}
 	native, err := C.acl_get_fd_np(C.int(file.Fd()), C.ACL_TYPE_NFS4)
 	if native == nil {
 		return Inspection{}, fmt.Errorf("read NFSv4 ACL: %w", err)
@@ -62,6 +51,27 @@ func (freeBSDInspector) Inspect(ctx context.Context, path string) (Inspection, e
 			return Inspection{}, fmt.Errorf("iterate ACL entries: %w", err)
 		}
 	}
+}
+
+func openACLTarget(ctx context.Context, path string) (*os.File, os.FileInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	// Nonblocking, read-only open avoids waiting for a writer on a FIFO.
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		file.Close()
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() && !info.IsDir() {
+		file.Close()
+		return nil, nil, fmt.Errorf("expected a regular file or directory")
+	}
+	return file, info, nil
 }
 
 var freeBSDEntryTypes = map[C.acl_entry_type_t]EntryType{
