@@ -2,7 +2,10 @@
 
 package acl
 
-import "context"
+import (
+	"context"
+	"os"
+)
 
 type unavailableBackend struct{}
 
@@ -15,4 +18,8 @@ func (unavailableBackend) Inspect(context.Context, string) (Inspection, error) {
 
 func (unavailableBackend) Replace(context.Context, string, []Entry) error {
 	return ErrReplacementUnavailable
+}
+
+func (unavailableBackend) ReplaceTree(_ context.Context, path string, _ []Entry) TreeResult {
+	return TreeResult{Failures: []error{&os.PathError{Op: "apply recursively", Path: path, Err: ErrReplacementUnavailable}}}
 }

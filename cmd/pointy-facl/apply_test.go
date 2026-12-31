@@ -92,3 +92,57 @@ func TestInspectPathNamedApply(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyRecursive(t *testing.T) {
+	inputFile := filepath.Join(t.TempDir(), "acl.json")
+	if err := os.WriteFile(inputFile, []byte(testACLDocument), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, from, input string
+		result            acl.TreeResult
+		status            int
+		diagnostics       []string
+	}{
+		{name: "file", from: inputFile},
+		{name: "stdin", from: "-", input: testACLDocument},
+		{name: "malformed stdin", from: "-", input: "{", status: 1, diagnostics: []string{"read ACL from stdin"}},
+		{
+			name: "partial result", from: "-", input: testACLDocument, status: 1,
+			result: acl.TreeResult{Written: 3, Failures: []error{
+				&os.PathError{Op: "replace", Path: "target/protected", Err: os.ErrPermission},
+				&os.PathError{Op: "stat", Path: "target/gone", Err: os.ErrNotExist},
+			}},
+			diagnostics: []string{"3 successful writes, 2 failures", "target/protected", "target/gone"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			calls := 0
+			backend := fakeBackend{replaceTree: func(_ context.Context, path string, entries []acl.Entry) acl.TreeResult {
+				calls++
+				want := []acl.Entry{
+					{Principal: acl.Principal{Kind: acl.UID}, Type: acl.Deny, Permissions: acl.WriteData},
+					{Principal: acl.Principal{Kind: acl.Owner}, Type: acl.Allow, Permissions: acl.ReadData},
+				}
+				if path != "target" || !slices.Equal(entries, want) {
+					t.Fatalf("recursive apply to %q with %+v", path, entries)
+				}
+				return tc.result
+			}}
+			status := run([]string{"apply", "--recursive", "--from", tc.from, "target"}, strings.NewReader(tc.input), &stdout, &stderr, backend, nil, nil)
+			wantCalls := 1
+			if tc.name == "malformed stdin" {
+				wantCalls = 0
+			}
+			if status != tc.status || calls != wantCalls || stdout.Len() != 0 || (status == 0 && stderr.Len() != 0) {
+				t.Fatalf("exit %d, stdout %q, stderr %q, calls %d", status, stdout.String(), stderr.String(), calls)
+			}
+			for _, diagnostic := range tc.diagnostics {
+				if !strings.Contains(stderr.String(), diagnostic) {
+					t.Errorf("stderr %q does not contain %q", stderr.String(), diagnostic)
+				}
+			}
+		})
+	}
+}

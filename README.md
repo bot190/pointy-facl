@@ -48,6 +48,17 @@ Version 1 exports `version`, `acl_type` (`nfsv4`), `ownership` (the source's num
 
 Apply replaces the ACL on one existing, readable file or directory on an NFSv4 ACL-enabled filesystem. The caller needs permission to write that ACL. Applying to a directory updates its ACL, including inheritance flags, and leaves existing children alone. The destination keeps its owner and group. `OWNER@` and `GROUP@` refer to that owner and group, and explicit numeric IDs refer to identities on the destination host.
 
+Use `--recursive` to update an existing directory and its regular file and directory descendants, including the root. The command skips symbolic links and other special files and updates each directory after its children.
+
+```sh
+./pointy-facl apply --recursive --from acl.json /path/to/directory
+./pointy-facl --format=json /path/to/source | ./pointy-facl apply --recursive --from - /path/to/directory
+```
+
+Directories receive the supplied ACL in order. For regular files, apply omits entries with `inherit_only` and clears `file_inherit`, `directory_inherit`, and `no_propagate_inherit` on the remaining entries. It preserves their order and other fields, including the `inherited` flag.
+
+A successful apply is quiet. If recursive apply encounters an error, it continues with reachable entries where possible, keeps successful writes, and exits with status 1. Standard error lists the affected paths and the counts of successful writes and failures.
+
 Use `./pointy-facl -- apply` or `./pointy-facl ./apply` to inspect a path named `apply` in the current directory.
 
 ## Editor goals

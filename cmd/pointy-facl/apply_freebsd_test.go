@@ -87,7 +87,7 @@ func TestFreeBSDACLApplyFailures(t *testing.T) {
 	})
 }
 
-func freeBSDWritableFixture(t *testing.T) string {
+func freeBSDWritableFixture(t testing.TB) string {
 	t.Helper()
 	mountpoint := mountFreeBSDTestFilesystem(t, true)
 	dir := filepath.Join(mountpoint, "apply-fixtures")
@@ -98,7 +98,7 @@ func freeBSDWritableFixture(t *testing.T) string {
 	return dir
 }
 
-func writeFreeBSDTestFile(t *testing.T, path string, contents []byte) {
+func writeFreeBSDTestFile(t testing.TB, path string, contents []byte) {
 	t.Helper()
 	if err := os.WriteFile(path, contents, 0644); err != nil {
 		t.Fatal(err)
@@ -149,4 +149,92 @@ func runFreeBSDCLI(stdin io.Reader, args ...string) (int, []byte, []byte) {
 	var stdout, stderr bytes.Buffer
 	status := run(args, stdin, &stdout, &stderr, acl.NewBackend(), user.LookupId, user.LookupGroupId)
 	return status, stdout.Bytes(), stderr.Bytes()
+}
+
+func TestFreeBSDACLApplyRecursive(t *testing.T) {
+	dir := freeBSDWritableFixture(t)
+	source := filepath.Join(dir, "source")
+	root := filepath.Join(dir, "tree")
+	nested := filepath.Join(root, "nested")
+	for _, path := range []string{source, root, nested} {
+		if err := os.Mkdir(path, 0750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	topFile := filepath.Join(root, "top")
+	nestedFile := filepath.Join(nested, "child")
+	outside := filepath.Join(dir, "outside")
+	for _, path := range []string{topFile, nestedFile, outside} {
+		writeFreeBSDTestFile(t, path, nil)
+	}
+	if err := os.Symlink(outside, filepath.Join(nested, "outside-link")); err != nil {
+		t.Fatal(err)
+	}
+	rootLink := filepath.Join(dir, "root-link")
+	if err := os.Symlink(root, rootLink); err != nil {
+		t.Fatal(err)
+	}
+
+	// Denying the owner search access on the directories would prevent an
+	// ordinary user from reaching the files if the directories were written first.
+	freeBSDCommand(t, "setfacl", "-b", source)
+	freeBSDCommand(t, "setfacl", "-a", "0", "owner@:x::deny,user:424242:r:fi:allow,user:424242:r:fdnI:allow,group:424242:w:f:deny", source)
+	document := exportFreeBSDTestACL(t, source)
+	wantDirectory := normalizeFreeBSDGetfacl(freeBSDCommand(t, "getfacl", "-nq", source))
+	dirEntries := strings.Split(wantDirectory, "\n")
+	fileEntries := []string{
+		"owner@:--x-----------:-------:deny",
+		"user:424242:r-------------:------I:allow",
+		"group:424242:-w------------:-------:deny",
+	}
+	wantFile := strings.Join(append(fileEntries, dirEntries[4:]...), "\n")
+
+	protected := filepath.Join(nested, "protected")
+	freeBSDCommand(t, "sudo", "-n", "install", "-o", "root", "-g", "wheel", "-m", "644", "/dev/null", protected)
+	freeBSDCommand(t, "sudo", "-n", "chgrp", "wheel", nestedFile)
+	unchanged := map[string]string{}
+	for _, path := range []string{outside, protected} {
+		unchanged[path] = freeBSDCommand(t, "getfacl", "-nq", path)
+	}
+
+	beforeRoot := freeBSDCommand(t, "getfacl", "-nq", root)
+	beforeTop := freeBSDCommand(t, "getfacl", "-nq", topFile)
+	for _, invalid := range []string{topFile, rootLink, rootLink + "/"} {
+		status, stdout, stderr := runFreeBSDCLI(bytes.NewReader(document), "apply", "--recursive", "--from", "-", invalid)
+		if status != 1 || len(stdout) != 0 || !bytes.Contains(stderr, []byte(invalid)) || !bytes.Contains(stderr, []byte("root directory")) {
+			t.Fatalf("recursive apply to %q: exit %d, stdout %q, stderr %q", invalid, status, stdout, stderr)
+		}
+	}
+	if after := freeBSDCommand(t, "getfacl", "-nq", root); after != beforeRoot {
+		t.Fatalf("invalid root changed the directory ACL:\n%s\nwant:\n%s", after, beforeRoot)
+	}
+	if after := freeBSDCommand(t, "getfacl", "-nq", topFile); after != beforeTop {
+		t.Fatalf("invalid root changed the file ACL:\n%s\nwant:\n%s", after, beforeTop)
+	}
+
+	ownership := map[string]string{}
+	for _, path := range []string{root, nested, topFile, nestedFile, protected} {
+		ownership[path] = freeBSDCommand(t, "stat", "-f", "%u:%g", path)
+	}
+	status, stdout, stderr := runFreeBSDCLI(bytes.NewReader(document), "apply", "--recursive", "--from", "-", root)
+	if status != 1 || len(stdout) != 0 || !bytes.Contains(stderr, []byte(protected)) ||
+		!bytes.Contains(stderr, []byte("4 successful writes, 1 failures")) {
+		t.Fatalf("recursive apply: exit %d, stdout %q, stderr %q", status, stdout, stderr)
+	}
+	for path, want := range map[string]string{root: wantDirectory, nested: wantDirectory, topFile: wantFile, nestedFile: wantFile} {
+		got := normalizeFreeBSDGetfacl(freeBSDCommand(t, "sudo", "-n", "getfacl", "-nq", path))
+		if got != want {
+			t.Errorf("ACL of %q:\n%s\nwant:\n%s", path, got, want)
+		}
+	}
+	for path, want := range ownership {
+		if got := freeBSDCommand(t, "sudo", "-n", "stat", "-f", "%u:%g", path); got != want {
+			t.Errorf("ownership of %q = %q, want %q", path, got, want)
+		}
+	}
+	for path, want := range unchanged {
+		if got := freeBSDCommand(t, "sudo", "-n", "getfacl", "-nq", path); got != want {
+			t.Errorf("ACL of %q changed:\n%s\nwant:\n%s", path, got, want)
+		}
+	}
 }
