@@ -11,9 +11,14 @@ import (
 )
 
 type fakeBackend struct {
+	scan        func(context.Context, string, func(acl.ScanUpdate))
 	inspect     func(context.Context, string) (acl.Inspection, error)
 	replace     func(context.Context, string, []acl.Entry) error
 	replaceTree func(context.Context, string, []acl.Entry) acl.TreeResult
+}
+
+func (backend fakeBackend) ScanTree(ctx context.Context, path string, emit func(acl.ScanUpdate)) {
+	backend.scan(ctx, path, emit)
 }
 
 func (backend fakeBackend) Inspect(ctx context.Context, path string) (acl.Inspection, error) {

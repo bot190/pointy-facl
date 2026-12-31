@@ -90,6 +90,44 @@ Diff exits with status 0 if the paths compare equal, 1 if they differ, and 2 if
 the comparison fails. Use `./pointy-facl -- diff` or `./pointy-facl ./diff`
 to inspect a path named `diff`.
 
+## Scan a directory tree
+
+```sh
+./pointy-facl scan /srv/shared
+./pointy-facl scan --depth 0 /srv/shared
+./pointy-facl scan --progress --depth 3 --max-entries-per-depth 6 /srv/shared
+```
+
+Scan compares each reachable regular file and directory with its immediate
+parent on FreeBSD. It reads numeric ownership and stored NFSv4 ACLs, skips
+symbolic links and special files, and makes no changes. The report identifies
+owner and group differences independently. ACL differences are inheritance-only
+when both ordered ACLs match after dropping inherit-only entries and ignoring
+file-inherit, directory-inherit, no-propagate-inherit, and inherited flags on
+the remaining entries. The comparison preserves entry order and duplicates.
+
+The final view shows the root and defaults to two levels below it, with up
+to four distinct ordered ACLs across the whole tree at each non-root depth.
+For each ACL, the lexicographically first root-relative path is its
+representative. The report shows representatives in path order within the
+entry cap and includes any omitted ancestor components in their tree labels.
+Use `--depth 0` for the root and aggregate results alone. All reachable
+descendants contribute to the overall results and branch indicators,
+including paths omitted from the display.
+
+By default, scan prints the report after traversal. With `--progress`, scan
+prints each top-level comparison before descending and updates branches as
+their findings or coverage change. The same final report follows the progress
+lines.
+
+The scan continues after read or traversal failures where possible. It lists
+the affected paths, marks comparisons that require unreadable data as unknown,
+and reports incomplete coverage separately from display omissions. Filesystem
+changes during a live scan can affect its results. A complete scan exits with
+status 0 even when it finds differences. Incomplete scans exit with status 1.
+
+Use `./pointy-facl -- scan` or `./pointy-facl ./scan` to inspect a path named `scan`.
+
 ## Editor goals
 
 - Browse files and directories and show each selected object's owner, group, and ordered ACL. Edit individual entries and their order, preview the change, and reread the stored ACL after saving.

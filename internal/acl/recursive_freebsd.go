@@ -28,17 +28,11 @@ func (freeBSDBackend) ReplaceTree(ctx context.Context, path string, entries []En
 		return result
 	}
 
-	// A trailing slash can force symlink resolution before O_NOFOLLOW applies.
-	rootPath := strings.TrimRight(path, "/")
-	if rootPath == "" && path != "" {
-		rootPath = "/"
-	}
-	fd, err := syscall.Open(rootPath, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	root, err := openFreeBSDTreeRoot(path)
 	if err != nil {
 		result.recordFailure("open recursive root directory", path, err)
 		return result
 	}
-	root := os.NewFile(uintptr(fd), path)
 	defer root.Close()
 
 	directory, regular, err := prepareFreeBSDTreeACLs(entries)
@@ -107,15 +101,40 @@ func (r *TreeResult) walkTree(ctx context.Context, file *os.File, isDir bool, wr
 }
 
 func (r *TreeResult) walkChild(ctx context.Context, parent *os.File, name, path string, write func(*os.File, bool) error) bool {
+	child, info, err := openFreeBSDTreeEntry(parent, name, path)
+	if err != nil {
+		r.Failures = append(r.Failures, err)
+		return true
+	}
+	if child == nil {
+		return true
+	}
+	defer child.Close()
+	return r.walkTree(ctx, child, info.IsDir(), write)
+}
+
+func openFreeBSDTreeRoot(path string) (*os.File, error) {
+	// A trailing slash can force symlink resolution before O_NOFOLLOW applies.
+	rootPath := strings.TrimRight(path, "/")
+	if rootPath == "" && path != "" {
+		rootPath = "/"
+	}
+	fd, err := syscall.Open(rootPath, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), path), nil
+}
+
+func openFreeBSDTreeEntry(parent *os.File, name, path string) (*os.File, os.FileInfo, error) {
 	parentFD := parent.Fd()
 	var stat syscall.Stat_t
 	if err := syscall.Fstatat(int(parentFD), name, &stat, C.AT_SYMLINK_NOFOLLOW); err != nil {
-		r.recordFailure("stat entry", path, err)
-		return true
+		return nil, nil, &os.PathError{Op: "stat entry", Path: path, Err: err}
 	}
 	mode := stat.Mode & syscall.S_IFMT
 	if mode != syscall.S_IFREG && mode != syscall.S_IFDIR {
-		return true
+		return nil, nil, nil
 	}
 
 	flags := C.int(syscall.O_RDONLY | syscall.O_NONBLOCK | syscall.O_NOFOLLOW | syscall.O_CLOEXEC)
@@ -126,22 +145,17 @@ func (r *TreeResult) walkChild(ctx context.Context, parent *os.File, name, path 
 	fd, err := C.open_tree_entry(C.int(parentFD), cName, flags)
 	C.free(unsafe.Pointer(cName))
 	if fd < 0 {
-		r.recordFailure("open entry", path, err)
-		return true
+		return nil, nil, &os.PathError{Op: "open entry", Path: path, Err: err}
 	}
 	child := os.NewFile(uintptr(fd), path)
-	defer child.Close()
-	if err := syscall.Fstat(int(fd), &stat); err != nil {
-		r.recordFailure("stat opened entry", path, err)
-		return true
+	info, err := child.Stat()
+	if err != nil {
+		child.Close()
+		return nil, nil, err
 	}
-
-	switch stat.Mode & syscall.S_IFMT {
-	case syscall.S_IFDIR:
-		return r.walkTree(ctx, child, true, write)
-	case syscall.S_IFREG:
-		return r.walkTree(ctx, child, false, write)
-	default:
-		return true
+	if !info.IsDir() && !info.Mode().IsRegular() {
+		child.Close()
+		return nil, nil, nil
 	}
+	return child, info, nil
 }

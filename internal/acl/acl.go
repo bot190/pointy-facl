@@ -12,6 +12,9 @@ type Backend interface {
 	// caller resolves user and group display names.
 	Inspect(ctx context.Context, path string) (Inspection, error)
 
+	// ScanTree reports inspections and coverage updates for a directory tree.
+	ScanTree(ctx context.Context, path string, emit func(ScanUpdate))
+
 	// Replace replaces one object's ordered ACL while preserving its ownership.
 	Replace(ctx context.Context, path string, entries []Entry) error
 
