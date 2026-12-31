@@ -1,0 +1,45 @@
+# Pointy FACL
+
+Pointy FACL is a terminal tool for inspecting NFSv4 access control lists on FreeBSD file servers, including over SSH. Directory browsing and ACL editing are planned.
+
+## Development
+
+Use Go 1.26 or later and Task v3.
+
+```sh
+task check
+task build
+./bin/pointy-facl --help
+```
+
+`task check` checks Go formatting, runs `go vet` and `go test`, builds for the host, and cross-compiles for FreeBSD amd64 with cgo disabled. GitHub Actions also runs native Go integration tests in a FreeBSD amd64 guest. To run those tests on FreeBSD as an ordinary user with noninteractive `sudo`, use:
+
+```sh
+POINTY_FACL_FREEBSD_INTEGRATION=1 CGO_ENABLED=1 go test -count=1 ./...
+```
+
+The native tests create and clean up temporary UFS filesystems with and without NFSv4 ACL support.
+
+## Inspect an ACL
+
+Download `pointy-facl-freebsd-amd64-cgo` from **Artifacts** on a successful CI run. Extract the ZIP, then run these commands on FreeBSD:
+
+```sh
+chmod +x pointy-facl
+./pointy-facl /path/to/file-or-directory
+```
+
+The target must be readable and on a filesystem with NFSv4 ACLs enabled. The report shows numeric IDs alongside any names resolved by the FreeBSD host. To build locally on FreeBSD, run `CGO_ENABLED=1 task build`. The cgo-disabled `pointy-facl-freebsd-amd64` artifact supports the help command.
+
+## Editor goals
+
+- Browse files and directories and show each selected object's owner, group, and ordered ACL. Edit individual entries and their order, preview the change, and reread the stored ACL after saving.
+- Show user and group names beside their stable identities. Use the object's UID and GID to annotate `OWNER@` and `GROUP@` with the current owner and owning group while preserving the special principals in the ACL. Show the numeric ID when a name lookup fails.
+- Scan directory trees recursively for differences in owner, group, and ACL. The initial comparison design is to compare each entry with its immediate parent and summarize differences on ancestor branches. A directory can then show that something differs deeper in the tree. Track each kind of difference independently, report incomplete scans, and compare ordered ACL entries by identity, type, permissions, and flags. The exact browser indicators are open.
+
+## Architecture
+
+- Use Go and plan the terminal UI around `tview` and `tcell`. Keep filesystem operations and ACL translation outside the UI so recursive scans and comparisons can be tested independently.
+- Give the editor an ACL backend that reads and replaces an ordered set of access control entries. Keep principals typed so numeric UIDs and GIDs, NFS names, and special principals retain their meaning. Store resolved display names and file ownership alongside the ACL. The same `OWNER@` entry can apply to different people on two files, which the ownership comparison should show.
+- On FreeBSD, use cgo to call `acl_get_fd_np` with `ACL_TYPE_NFS4`. Inspection reads ownership and the ACL through one descriptor. Future editing can use `acl_set_fd_np` on the same descriptor and verify round trips on an ACL-enabled filesystem, especially entry ordering and inheritance flags. Support for operators with ACL access only is deferred. [FreeBSD ACL API](https://man.freebsd.org/cgi/man.cgi?query=acl&sektion=3)
+- A later Linux backend can use `nfs4_getfacl` and `nfs4_setfacl` on a supported NFSv4 mount. SMB support for Linux or Windows is a future option pending validation of how the server maps Windows security descriptors to native ACLs. [Linux NFSv4 ACL tools](https://man7.org/linux/man-pages/man1/nfs4_setfacl.1.html) · [Samba ZFS ACL mapping](https://man.freebsd.org/cgi/man.cgi?query=vfs_zfsacl&sektion=8)

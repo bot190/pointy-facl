@@ -1,0 +1,45 @@
+version: '3'
+
+tasks:
+  default:
+    cmds:
+      - task: check
+
+  check:
+    desc: Run lint, tests, and build checks
+    cmds:
+      - task: lint
+      - task: test
+      - go build -o /dev/null ./cmd/pointy-facl
+      - task: check:freebsd
+
+  lint:
+    desc: Check Go formatting and run go vet
+    cmds:
+      - |
+        unformatted=$(gofmt -l .) || exit 1
+        if [ -n "$unformatted" ]; then
+          printf 'Run gofmt on these files:\n%s\n' "$unformatted" >&2
+          exit 1
+        fi
+      - go vet ./...
+
+  test:
+    desc: Run Go tests
+    cmds:
+      - go test ./...
+
+  build:
+    desc: Build bin/pointy-facl for the current platform
+    cmds:
+      - mkdir -p bin
+      - go build -o bin/pointy-facl ./cmd/pointy-facl
+
+  check:freebsd:
+    desc: Cross-compile the scaffold for FreeBSD amd64
+    env:
+      GOOS: freebsd
+      GOARCH: amd64
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -o /dev/null ./cmd/pointy-facl
