@@ -27,6 +27,10 @@ func (freeBSDBackend) Inspect(ctx context.Context, path string) (Inspection, err
 		return Inspection{}, err
 	}
 	defer file.Close()
+	return inspectFreeBSDFile(file, info)
+}
+
+func inspectFreeBSDFile(file *os.File, info os.FileInfo) (Inspection, error) {
 	native, err := C.acl_get_fd_np(C.int(file.Fd()), C.ACL_TYPE_NFS4)
 	if native == nil {
 		return Inspection{}, fmt.Errorf("read NFSv4 ACL: %w", err)

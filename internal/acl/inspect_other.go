@@ -23,3 +23,9 @@ func (unavailableBackend) Replace(context.Context, string, []Entry) error {
 func (unavailableBackend) ReplaceTree(_ context.Context, path string, _ []Entry) TreeResult {
 	return TreeResult{Failures: []error{&os.PathError{Op: "apply recursively", Path: path, Err: ErrReplacementUnavailable}}}
 }
+
+func (unavailableBackend) ScanTree(ctx context.Context, path string, emit func(ScanUpdate)) {
+	treeScanner{ctx: ctx, emit: emit}.scan(path, func(string) (*os.File, error) {
+		return nil, ErrUnavailable
+	})
+}
